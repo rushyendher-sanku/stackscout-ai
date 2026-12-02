@@ -4,8 +4,13 @@ from pydantic import BaseModel
 from stackscout.models.github.license import License
 
 
+class Owner(BaseModel):
+    login: str
+
 class RepositoryInfo(BaseModel):
+    name: str
     full_name: str
+    owner: Owner
     description: str
     stargazers_count: int
     forks_count: int
