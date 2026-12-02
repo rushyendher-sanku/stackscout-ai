@@ -2,7 +2,9 @@ from datetime import datetime
 from pydantic import BaseModel, Field, AliasPath
 
 class RepositoryInfo(BaseModel):
+    repo: str = Field(validation_alias="name")
     full_name: str
+    owner: str = Field(validation_alias=AliasPath("owner", "login"))
     description: str | None = None
     stars: int = Field(validation_alias="stargazers_count", ge=0)
     forks: int = Field(validation_alias="forks_count", ge=0)
