@@ -2,15 +2,13 @@ from typing import Literal, get_args
 
 from pydantic import TypeAdapter
 
+from stackscout.clients.base_async_client import BaseAsyncClient
 from stackscout.config import GITHUB_TOKEN, GITHUB_TIMEOUT_SECONDS
 from stackscout.models.internal.issue_search_result import IssueSearchResult
 from stackscout.models.internal.pull_request_info import PullRequestInfo
 from stackscout.models.internal.release_info import ReleaseInfo
 from stackscout.models.internal.repository_commit_info import RepositoryCommitInfo
 from stackscout.models.internal.repository_info import RepositoryInfo
-
-import httpx
-
 from stackscout.models.internal.repository_search_result import RepositorySearchResult
 
 
@@ -18,25 +16,20 @@ GitHubState = Literal["open", "closed", "all"]
 MAX_RESULT_LIMIT = 20
 
 
-class GitHubClient:
+class GitHubClient(BaseAsyncClient):
     _RELEASE_LIST_ADAPTER = TypeAdapter(list[ReleaseInfo])
     _COMMIT_LIST_ADAPTER = TypeAdapter(list[RepositoryCommitInfo])
     _PULL_REQUEST_LIST_ADAPTER = TypeAdapter(list[PullRequestInfo])
 
     def __init__(self, timeout: int = GITHUB_TIMEOUT_SECONDS):
-        self.endpoint = "https://api.github.com"
-        self.timeout = timeout
-        self.headers = {}
+        headers = {}
         if GITHUB_TOKEN:
-            self.headers.update(
-                {"Authorization": f"token {GITHUB_TOKEN}"}
-            )
+            headers["Authorization"] = f"token {GITHUB_TOKEN}"
 
-        # Client initialization
-        self.client = httpx.AsyncClient(
-            base_url=self.endpoint,
-            timeout=self.timeout,
-            headers=self.headers
+        super().__init__(
+            endpoint="https://api.github.com",
+            timeout=timeout,
+            headers=headers,
         )
 
     async def get_repository(self, owner: str, repo: str) -> RepositoryInfo:
@@ -94,14 +87,6 @@ class GitHubClient:
         github_pr_response = await self._get(f"/repos/{owner}/{repo}/pulls", params=params)
         return self._PULL_REQUEST_LIST_ADAPTER.validate_python(github_pr_response)
 
-    async def _get(self, path: str, params: dict | None = None):
-        if not path:
-            raise ValueError("Path not provided")
-
-        response = await self.client.get(url=path, params=params)
-        response.raise_for_status()
-        return response.json()
-
     def _validate_repository(self, owner: str, repo: str) -> None:
         for name, value in (("owner", owner), ("repo", repo)):
             if not isinstance(value, str) or not value.strip() or "/" in value:
@@ -122,10 +107,3 @@ class GitHubClient:
         valid_states = get_args(GitHubState)
         if state not in valid_states:
             raise ValueError(f"State must be one of: {', '.join(valid_states)}")
-
-    async def __aenter__(self):
-        await self.client.__aenter__()
-        return self
-
-    async def __aexit__(self, exc_type, exc_value, traceback) -> None:
-        await self.client.__aexit__(exc_type, exc_value, traceback)

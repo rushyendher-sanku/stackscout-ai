@@ -1,0 +1,35 @@
+import re
+
+from stackscout.clients.base_async_client import BaseAsyncClient
+from stackscout.models.internal.package_info import PackageInfo
+
+
+class PyPIClient(BaseAsyncClient):
+    _PACKAGE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
+    _VERSION = re.compile(r"[vV]?[0-9][A-Za-z0-9.!+_-]*")
+
+    def __init__(self, timeout: int = 10):
+        super().__init__(endpoint="https://pypi.org", timeout=timeout, headers={})
+
+    async def get_package_info(
+        self, package: str, version: str | None = None
+    ) -> PackageInfo:
+        self._validate_package(package)
+        self._validate_version(version)
+
+        path = f"/pypi/{package}"
+        if version is not None:
+            path += f"/{version}"
+
+        response = await self._get(f"{path}/json")
+        return PackageInfo.model_validate(response)
+
+    def _validate_package(self, package: str) -> None:
+        if not isinstance(package, str) or not self._PACKAGE_NAME.fullmatch(package):
+            raise ValueError("Invalid PyPI package name")
+
+    def _validate_version(self, version: str | None) -> None:
+        if version is not None and (
+            not isinstance(version, str) or not self._VERSION.fullmatch(version)
+        ):
+            raise ValueError("Invalid PyPI version")
