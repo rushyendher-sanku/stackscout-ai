@@ -3,6 +3,7 @@ from typing import Literal, get_args
 from pydantic import TypeAdapter
 
 from stackscout.clients.base_async_client import BaseAsyncClient
+from stackscout.clients.errors import InvalidClientArguments
 from stackscout.config import GITHUB_TOKEN, GITHUB_TIMEOUT_SECONDS
 from stackscout.models.internal.issue_search_result import IssueSearchResult
 from stackscout.models.internal.pull_request_info import PullRequestInfo
@@ -87,23 +88,27 @@ class GitHubClient(BaseAsyncClient):
         github_pr_response = await self._get(f"/repos/{owner}/{repo}/pulls", params=params)
         return self._PULL_REQUEST_LIST_ADAPTER.validate_python(github_pr_response)
 
-    def _validate_repository(self, owner: str, repo: str) -> None:
+    @staticmethod
+    def _validate_repository(owner: str, repo: str) -> None:
         for name, value in (("owner", owner), ("repo", repo)):
             if not isinstance(value, str) or not value.strip() or "/" in value:
-                raise ValueError(f"{name} must be a nonblank string without '/'")
+                raise InvalidClientArguments(f"{name} must be a nonblank string without '/'")
 
-    def _validate_limit(self, limit: int) -> None:
+    @staticmethod
+    def _validate_limit(limit: int) -> None:
         if not isinstance(limit, int) or isinstance(limit, bool):
-            raise ValueError("Limit must be an integer")
+            raise InvalidClientArguments("Limit must be an integer")
         if not 1 <= limit <= MAX_RESULT_LIMIT:
-            raise ValueError(f"Limit must be between 1 and {MAX_RESULT_LIMIT}")
+            raise InvalidClientArguments(f"Limit must be between 1 and {MAX_RESULT_LIMIT}")
 
-    def _validate_query(self, query: str) -> str:
+    @staticmethod
+    def _validate_query(query: str) -> str:
         if not isinstance(query, str) or not (trimmed_query := query.strip()):
-            raise ValueError("Query must be a nonblank string")
+            raise InvalidClientArguments("Query must be a nonblank string")
         return trimmed_query
 
-    def _validate_state(self, state: GitHubState) -> None:
+    @staticmethod
+    def _validate_state(state: GitHubState) -> None:
         valid_states = get_args(GitHubState)
         if state not in valid_states:
-            raise ValueError(f"State must be one of: {', '.join(valid_states)}")
+            raise InvalidClientArguments(f"State must be one of: {', '.join(valid_states)}")

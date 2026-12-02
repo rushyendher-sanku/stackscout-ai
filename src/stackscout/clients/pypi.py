@@ -1,6 +1,7 @@
 import re
 
 from stackscout.clients.base_async_client import BaseAsyncClient
+from stackscout.clients.errors import InvalidClientArguments
 from stackscout.models.internal.package_info import PackageInfo
 
 
@@ -26,10 +27,10 @@ class PyPIClient(BaseAsyncClient):
 
     def _validate_package(self, package: str) -> None:
         if not isinstance(package, str) or not self._PACKAGE_NAME.fullmatch(package):
-            raise ValueError("Invalid PyPI package name")
+            raise InvalidClientArguments("Invalid PyPI package name")
 
     def _validate_version(self, version: str | None) -> None:
         if version is not None and (
             not isinstance(version, str) or not self._VERSION.fullmatch(version)
         ):
-            raise ValueError("Invalid PyPI version")
+            raise InvalidClientArguments("Invalid PyPI version")
