@@ -1,5 +1,5 @@
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import Any
 
 from stackscout.clients.base_async_client import BaseAsyncClient
@@ -25,7 +25,7 @@ class OpenRouterClient(BaseAsyncClient):
 
         self.model = model
 
-    async def stream(self, messages: list[dict], tools: list[dict] | None) -> AsyncIterator[LLMStreamEvent]:
+    async def stream(self, messages: list[dict], tools: list[dict] | None) -> AsyncGenerator[LLMStreamEvent, None]:
         if not self.model:
             raise ValueError("model is not set")
         if not OPENROUTER_API_KEY:
