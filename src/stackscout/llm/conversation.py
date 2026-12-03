@@ -1,4 +1,6 @@
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from stackscout.llm.models.conversation_message import ConversationMessage
 from stackscout.tools.models.tool_call import ToolCall
@@ -34,15 +36,26 @@ class Conversation:
     def add_system_conversation(self, content) -> None:
         self._add_conversation("system", content)
 
-    def add_assistant_tool_call_conversation(self, tool_calls: list[ToolCall]) -> None:
+    def add_assistant_tool_call_conversation(
+        self, tool_calls: list[ToolCall], content: str | None = None
+    ) -> None:
         self._add_conversation(
             role="assistant",
-            content=None,
+            content=content,
             tool_calls=[_serialize_tool_call(tool_call) for tool_call in tool_calls],
         )
 
     def add_tool_message(self, tool_message: str, tool_call_id: str):
         self._add_conversation("tool", tool_message, tool_call_id)
+
+    @contextmanager
+    def rollback_on_error(self) -> Iterator[None]:
+        message_count = len(self._conversations)
+        try:
+            yield
+        except BaseException:
+            del self._conversations[message_count:]
+            raise
 
     def get_conversations(self) -> list[dict]:
         return [

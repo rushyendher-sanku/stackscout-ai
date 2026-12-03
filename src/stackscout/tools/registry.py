@@ -20,7 +20,8 @@ class ToolRegistry:
     def get_tool_definitions(self) -> list[dict]:
         return [self._build_tool_definition(tool) for tool in self._tools.values()]
 
-    def _build_tool_definition(self, tool: ToolDefinition) -> dict:
+    @staticmethod
+    def _build_tool_definition(tool: ToolDefinition) -> dict:
         return {
             "type": "function",
             "function": {
