@@ -1,7 +1,6 @@
 import asyncio
-import sys
-from contextlib import aclosing
 
+from stackscout.cli.chat import ChatCLI
 from stackscout.clients.github import GitHubClient
 from stackscout.clients.pypi import PyPIClient
 from stackscout.config import OPENROUTER_LLM_MODEL
@@ -28,35 +27,7 @@ async def run_cli() -> None:
         registry = build_tool_registry(GitHubTools(github_client), PyPITools(pypi_client))
         dispatcher = ToolDispatcher(ToolExecutor(registry))
         orchestrator = Orchestrator(client, dispatcher, conversation, registry)
-        while True:
-            print("You: ", end="", flush=True)
-            try:
-                user_input = input().strip()
-            except EOFError:
-                print()
-                break
-            if not user_input:
-                continue
-
-            print("Assistant: ", end="", flush=True)
-            async with aclosing(orchestrator.run(user_input)) as turn:
-                async for event in turn:
-                    if event.event_type == "text_delta":
-                        print(event.text_delta, end="", flush=True)
-                    elif event.event_type == "completed" and event.response is not None:
-                        usage = event.response.usage
-                        metrics = (
-                            f"Metrics | Lat {event.response.latency_ms:.0f} ms"
-                            f" | In {usage.input_tokens if usage else 'n/a'}"
-                            f" | Out {usage.output_tokens if usage else 'n/a'}"
-                            f" | Tot {usage.total_tokens if usage else 'n/a'} tok"
-                        )
-                        if sys.stdout.isatty():
-                            metrics = f"\033[36m{metrics}\033[0m"
-                        print(f"\n{metrics}", flush=True)
-                    elif event.event_type == "error":
-                        print()
-                        print(f"Error: {event.error}", file=sys.stderr)
+        await ChatCLI(orchestrator).run()
 
 
 def main() -> None:
