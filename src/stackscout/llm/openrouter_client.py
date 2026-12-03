@@ -9,6 +9,7 @@ import httpx
 
 from stackscout.llm.models.llm_stream_event import LLMStreamEvent
 from stackscout.llm.models.token_usage import TokenUsage
+from stackscout.tools.models.tool_call_delta import ToolCallDelta
 
 ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -24,13 +25,13 @@ class OpenRouterClient(BaseAsyncClient):
 
         self.model = model
 
-    async def stream(self, messages: list[dict], schema: dict | None, tools: list[dict] | None) -> AsyncIterator[LLMStreamEvent]:
+    async def stream(self, messages: list[dict], tools: list[dict] | None) -> AsyncIterator[LLMStreamEvent]:
         if not self.model:
             raise ValueError("model is not set")
         if not OPENROUTER_API_KEY:
             raise ValueError("OpenRouter API key is not set")
 
-        payload = self.build_payload(messages, schema, tools, stream=True)
+        payload = self.build_payload(messages, tools, stream=True)
         finish_emitted = False
         try:
             async with self.client.stream(method="post", url=ENDPOINT, json=payload) as response:
@@ -58,13 +59,25 @@ class OpenRouterClient(BaseAsyncClient):
                         continue
 
                     choice = choices[0]
-                    content = (choice.get("delta") or {}).get("content")
+                    delta = choice.get("delta") or {}
+                    content = delta.get("content")
                     finish_reason = choice.get("finish_reason")
                     if finish_reason == "error":
                         raise RuntimeError("LLM stream ended with an error finish reason")
 
                     if isinstance(content, str) and content:
                         yield self.build_stream_event("text_delta", content=content)
+                    for tool_call in delta.get("tool_calls") or []:
+                        function = tool_call.get("function") or {}
+                        yield self.build_stream_event(
+                            "tool_call_delta",
+                            tool_call_delta=ToolCallDelta(
+                                index=tool_call["index"],
+                                tool_call_id=tool_call.get("id"),
+                                name=function.get("name"),
+                                arguments_delta=function.get("arguments"),
+                            ),
+                        )
                     if finish_reason is not None and not finish_emitted:
                         finish_emitted = True
                         yield self.build_stream_event(
@@ -87,12 +100,14 @@ class OpenRouterClient(BaseAsyncClient):
         content: str | None = None,
         finish_reason: str | None = None,
         usage: TokenUsage | None = None,
+        tool_call_delta: ToolCallDelta | None = None,
     ) -> LLMStreamEvent:
         return LLMStreamEvent(
             event_type=event_type,
             content=content,
             finish_reason=finish_reason,
             usage=usage,
+            tool_call_delta=tool_call_delta,
         )
 
     @staticmethod
@@ -106,7 +121,6 @@ class OpenRouterClient(BaseAsyncClient):
 
     def build_payload(self,
                       messages: list[dict],
-                      schema: dict | None,
                       tools: list[dict] | None, stream: bool):
         payload = {
             "model": self.model,
