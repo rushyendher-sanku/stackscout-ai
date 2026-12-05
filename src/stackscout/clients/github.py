@@ -1,28 +1,35 @@
+import time
 from typing import Literal, get_args
 
+import httpx
 from pydantic import TypeAdapter
 
 from stackscout.clients.base_async_client import BaseAsyncClient
-from stackscout.clients.errors import InvalidClientArguments
 from stackscout.config import GITHUB_TOKEN, GITHUB_TIMEOUT_SECONDS
+from stackscout.models.errors import InvalidClientArguments
+from stackscout.models.ratelimit.RetryPolicy import RetryPolicy
 from stackscout.models.internal.issue_search_result import IssueSearchResult
 from stackscout.models.internal.pull_request_info import PullRequestInfo
 from stackscout.models.internal.release_info import ReleaseInfo
 from stackscout.models.internal.repository_commit_info import RepositoryCommitInfo
 from stackscout.models.internal.repository_info import RepositoryInfo
 from stackscout.models.internal.repository_search_result import RepositorySearchResult
+from stackscout.models.ratelimit import RateLimitError
 
 
 GitHubState = Literal["open", "closed", "all"]
-MAX_RESULT_LIMIT = 20
+MAX_RESULT_LIMIT = 100
 
 
 class GitHubClient(BaseAsyncClient):
+    provider = "GitHub"
     _RELEASE_LIST_ADAPTER = TypeAdapter(list[ReleaseInfo])
     _COMMIT_LIST_ADAPTER = TypeAdapter(list[RepositoryCommitInfo])
     _PULL_REQUEST_LIST_ADAPTER = TypeAdapter(list[PullRequestInfo])
 
-    def __init__(self, timeout: int = GITHUB_TIMEOUT_SECONDS):
+    def __init__(
+        self, timeout: float = GITHUB_TIMEOUT_SECONDS, *, retry_policy: RetryPolicy | None = None
+    ):
         headers = {}
         if GITHUB_TOKEN:
             headers["Authorization"] = f"token {GITHUB_TOKEN}"
@@ -31,7 +38,37 @@ class GitHubClient(BaseAsyncClient):
             endpoint="https://api.github.com",
             timeout=timeout,
             headers=headers,
+            retry_policy=retry_policy if retry_policy is not None else RetryPolicy(),
         )
+
+    def _rate_limit_error(self, response: httpx.Response) -> RateLimitError | None:
+        if response.status_code not in {403, 429}:
+            return None
+
+        retry_after = self._retry_after(response)
+        quota_exhausted = response.headers.get("X-RateLimit-Remaining") == "0"
+        secondary_limit = "secondary rate limit" in response.text.lower()
+        if response.status_code == 403 and not (
+            quota_exhausted or secondary_limit or retry_after is not None
+        ):
+            return None
+
+        if quota_exhausted:
+            reset = response.headers.get("X-RateLimit-Reset")
+            try:
+                if reset is not None:
+                    retry_after = max(retry_after or 0.0, int(reset) - time.time())
+            except (ValueError, OverflowError):
+                pass
+            resource = response.headers.get("X-RateLimit-Resource")
+            category = f" for {resource}" if resource else ""
+            message = f"GitHub is temporarily unavailable because its API quota{category} is exhausted."
+        else:
+            if retry_after is None and secondary_limit:
+                retry_after = 60.0
+            message = "GitHub is temporarily unavailable due to rate limiting."
+
+        return RateLimitError(self.provider, retry_after, message)
 
     async def get_repository(self, owner: str, repo: str) -> RepositoryInfo:
         self._validate_repository(owner, repo)

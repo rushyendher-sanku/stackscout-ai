@@ -1,4 +1,5 @@
 from contextlib import aclosing
+from math import ceil
 
 from rich.console import Console
 from rich.live import Live
@@ -8,6 +9,7 @@ from rich.text import Text
 
 from stackscout.llm.models.llm_response import LLMResponse
 from stackscout.llm.orchestrator import Orchestrator
+from stackscout.tools.models.tool_error import ToolError
 
 
 class ChatCLI:
@@ -19,11 +21,14 @@ class ChatCLI:
     async def run(self) -> None:
         while True:
             try:
-                user_input = self.console.input("[bold cyan]You[/bold cyan] › ").strip()
+                user_input = self.console.input("[bold cyan]You[/bold cyan] › ")
             except EOFError:
                 self.console.print()
                 return
-            if user_input:
+            if user_input.strip() == "/reset":
+                await self.orchestrator.reset_conversation()
+                self.console.print("Conversation reset.")
+            elif user_input.strip():
                 await self._show_turn(user_input)
 
     async def _show_turn(self, user_input: str) -> None:
@@ -32,6 +37,9 @@ class ChatCLI:
         fragments: list[str] = []
         response = None
         error = None
+        notice = None
+        timed_out = False
+        rate_limits: dict[str, ToolError] = {}
 
         with Live(
             Spinner("dots", text="Waiting for assistant…"),
@@ -49,8 +57,13 @@ class ChatCLI:
                             self.console.print(Text(event.text_delta), end="", soft_wrap=True)
                     elif event.event_type == "completed":
                         response = event.response
+                        notice = event.notice
                     elif event.event_type == "error":
                         error = event.error
+                    elif event.event_type == "timed_out":
+                        timed_out = True
+                    elif event.rate_limit is not None:
+                        rate_limits[event.rate_limit.message] = event.rate_limit
 
             if not interactive or not fragments:
                 live.transient = True
@@ -58,10 +71,24 @@ class ChatCLI:
         if not interactive and fragments:
             self.console.print()
 
-        if response is not None:
+        for rate_limit in rate_limits.values():
+            message = rate_limit.message
+            if rate_limit.retry_after_seconds is not None and rate_limit.retry_after_seconds > 0:
+                seconds = ceil(rate_limit.retry_after_seconds)
+                unit = "second" if seconds == 1 else "seconds"
+                message += f" Try again in {seconds} {unit}."
+            self.error_console.print(Text(message, style="bold yellow"))
+
+        if timed_out:
+            self.error_console.print(
+                Text("[Interaction timed out. The response is incomplete.]", style="bold yellow")
+            )
+        elif response is not None:
             self._show_metrics(response)
         elif error is not None:
             self.error_console.print(Text(f"Error: {error}", style="bold red"))
+        if notice is not None:
+            self.console.print(Text(notice, style="bold yellow"))
 
     def _show_metrics(self, response: LLMResponse) -> None:
         usage = response.usage

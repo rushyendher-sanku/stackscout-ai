@@ -41,6 +41,8 @@ class LLMStreamAccumulator:
     def build_response(self) -> LLMResponse:
         if not self.completed:
             raise RuntimeError("Cannot build response from an incomplete stream")
+        if self.finish_reason == "length":
+            raise RuntimeError("The model reached its output token limit. The response is incomplete.")
         return LLMResponse(
             content="".join(self.text_fragments),
             finish_reason=self.finish_reason,

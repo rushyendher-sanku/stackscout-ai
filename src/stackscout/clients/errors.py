@@ -1,2 +1,4 @@
-class InvalidClientArguments(ValueError):
-    """A client rejected arguments before sending a request."""
+from stackscout.models.errors import InvalidClientArguments
+from stackscout.models.ratelimit import RateLimitError
+
+__all__ = ["InvalidClientArguments", "RateLimitError"]
