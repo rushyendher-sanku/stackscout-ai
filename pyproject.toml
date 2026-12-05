@@ -3,6 +3,7 @@ name = "stackscout-ai"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "rushyendher-sanku", email = "sanku.rushenderreddy@gmail.com" }
 ]
