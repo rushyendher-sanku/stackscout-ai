@@ -1,6 +1,8 @@
 from pydantic import BaseModel, Field, ConfigDict
 
-from stackscout.clients.github import MAX_RESULT_LIMIT, GitHubState
+from stackscout.clients.github import GitHubState
+from stackscout.config import MAX_TOOL_RESULT_ITEMS
+from stackscout.tools.github_tools import DEFAULT_GITHUB_TOOL_ITEMS
 
 
 class RepositoryArgs(BaseModel):
@@ -10,9 +12,9 @@ class RepositoryArgs(BaseModel):
 
 class RepositoryListArgs(RepositoryArgs):
     limit: int = Field(
-        default=5,
+        default=DEFAULT_GITHUB_TOOL_ITEMS,
         ge=1,
-        le=MAX_RESULT_LIMIT,
+        le=MAX_TOOL_RESULT_ITEMS,
         description="Maximum number of results to return"
     )
 
@@ -32,8 +34,8 @@ class RepositorySearchArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     query: str = Field(description="Search query")
     limit: int = Field(
-        default=5,
+        default=DEFAULT_GITHUB_TOOL_ITEMS,
         ge=1,
-        le=MAX_RESULT_LIMIT,
+        le=MAX_TOOL_RESULT_ITEMS,
         description="Maximum number of repositories to return",
     )

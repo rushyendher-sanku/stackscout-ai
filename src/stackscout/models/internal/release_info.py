@@ -6,5 +6,5 @@ class ReleaseInfo(BaseModel):
     name: str | None
     published_at: datetime | None
     prerelease: bool
-    release_notes: str | None = Field(max_length=2000, validation_alias="body")
+    release_notes: str | None = Field(validation_alias="body")
     url: str | None = Field(max_length=2000, validation_alias="html_url")

@@ -1,16 +1,23 @@
 import re
 
 from stackscout.clients.base_async_client import BaseAsyncClient
-from stackscout.clients.errors import InvalidClientArguments
+from stackscout.models.errors import InvalidClientArguments
+from stackscout.models.ratelimit.RetryPolicy import RetryPolicy
 from stackscout.models.internal.package_info import PackageInfo
 
 
 class PyPIClient(BaseAsyncClient):
+    provider = "PyPI"
     _PACKAGE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
     _VERSION = re.compile(r"[vV]?[0-9][A-Za-z0-9.!+_-]*")
 
-    def __init__(self, timeout: int = 10):
-        super().__init__(endpoint="https://pypi.org", timeout=timeout, headers={})
+    def __init__(self, timeout: float = 10, *, retry_policy: RetryPolicy | None = None):
+        super().__init__(
+            endpoint="https://pypi.org",
+            timeout=timeout,
+            headers={},
+            retry_policy=retry_policy if retry_policy is not None else RetryPolicy(),
+        )
 
     async def get_package_info(
         self, package: str, version: str | None = None

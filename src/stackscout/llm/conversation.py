@@ -63,6 +63,9 @@ class Conversation:
             for conversation in self._conversations
         ]
 
+    def user_turn_count(self) -> int:
+        return sum(message.role == "user" for message in self._conversations)
+
     def reset_conversations(self):
         self._conversations = []
         self.add_system_conversation(self.system_prompt)

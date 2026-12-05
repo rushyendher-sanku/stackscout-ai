@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 from stackscout.clients.base_async_client import BaseAsyncClient
-from stackscout.config import OPENROUTER_API_KEY
+from stackscout.config import MAX_LLM_OUTPUT_TOKENS, OPENROUTER_API_KEY, OPENROUTER_TIMEOUT_SECONDS
 
 import httpx
 
@@ -14,13 +14,16 @@ from stackscout.tools.models.tool_call_delta import ToolCallDelta
 ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 
 class OpenRouterClient(BaseAsyncClient):
+    provider = "OpenRouter"
 
-    def __init__(self, model: str | None, timeout: float = 10.0):
+    def __init__(self, model: str | None, timeout: float = OPENROUTER_TIMEOUT_SECONDS):
         headers = {"Authorization": f"Bearer {OPENROUTER_API_KEY}"}
+        limits = httpx.Limits(max_connections=5, max_keepalive_connections=2, keepalive_expiry=30)
         super().__init__(
             endpoint = ENDPOINT,
             timeout=timeout,
-            headers=headers
+            headers=headers,
+            limits=limits
         )
 
         self.model = model
@@ -35,7 +38,7 @@ class OpenRouterClient(BaseAsyncClient):
         finish_emitted = False
         try:
             async with self.client.stream(method="post", url=ENDPOINT, json=payload) as response:
-                response.raise_for_status()
+                self._raise_for_status(response)
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
                         continue
@@ -125,7 +128,8 @@ class OpenRouterClient(BaseAsyncClient):
         payload = {
             "model": self.model,
             "messages": messages,
-            "stream": stream
+            "stream": stream,
+            "max_completion_tokens": MAX_LLM_OUTPUT_TOKENS,
         }
         if tools:
             payload.update({"tools": tools, "tool_choice": "auto"})
